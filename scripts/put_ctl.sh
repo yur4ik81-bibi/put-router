@@ -181,11 +181,22 @@ watch_tile() {
     done
 }
 
+self_test() {
+    echo "=== P.U.T. v2.1 Self-Test ==="
+    [ -x "$BIN" ] && echo "[OK] Binary: $BIN" || { echo "[FAIL] Binary missing: $BIN"; return 1; }
+    [ -f "$PROFILE_DIR/config.json" ] && echo "[OK] Config: $PROFILE_DIR/config.json" || { echo "[FAIL] Config missing"; return 1; }
+    for f in geosite-ru.srs geoip-ru.srs geosite-foreign.srs white-domains.json slow-domains.json custom-domains.json; do
+        [ -s "$PROFILE_DIR/$f" ] && echo "[OK] RuleSet: $f" || echo "[WARN] Missing or empty: $f"
+    done
+    "$BIN" check -c "$PROFILE_DIR/config.json" && echo "[OK] sing-box check passed" || { echo "[FAIL] sing-box check failed"; return 1; }
+}
+
 case "$1" in
     start) start_put ;;
     stop) stop_put ;;
     restart) start_put ;;
     watch) watch_tile ;;
+    test|self-test) self_test ;;
     status)
         if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
             echo "RUNNING (PID $(cat "$PID_FILE"))"
@@ -193,5 +204,5 @@ case "$1" in
             echo "STOPPED"
         fi
         ;;
-    *) echo "Usage: $0 {start|stop|restart|status|watch}" ;;
+    *) echo "Usage: $0 {start|stop|restart|status|test|watch}" ;;
 esac
