@@ -16,4 +16,23 @@ if [ ! -d "$PROF_DIR" ]; then
     cp -rf "$MODDIR/profile/"* "$PROF_DIR/"
 fi
 
-"$CTL" start
+# Запуск ядра при загрузке, если модуль не выключен
+if [ ! -f "$MODDIR/disable" ]; then
+    "$CTL" start
+fi
+
+# Мгновенная реакция на тумблер модуля в Magisk (без перезагрузки!)
+cat << 'INOTIFY' > /dev/put_inotify.sh
+#!/system/bin/sh
+EVENT="$1"
+FILE="$3"
+MODDIR="/data/adb/modules/put_router"
+if [ "$FILE" = "disable" ]; then
+    case "$EVENT" in
+        n|c|y) "$MODDIR/scripts/put_ctl.sh" stop ;;
+        d) "$MODDIR/scripts/put_ctl.sh" start ;;
+    esac
+fi
+INOTIFY
+chmod 0755 /dev/put_inotify.sh
+busybox inotifyd /dev/put_inotify.sh "$MODDIR":dnc >/dev/null 2>&1 &

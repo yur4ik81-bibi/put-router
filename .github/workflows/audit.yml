@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run ShellCheck
         run: |
-          shellcheck -s sh customize.sh service.sh uninstall.sh scripts/put_ctl.sh > sc.txt 2>&1 || true
+          shellcheck -s sh action.sh customize.sh service.sh uninstall.sh scripts/put_ctl.sh > sc.txt 2>&1 || true
           if [ -s sc.txt ]; then
             {
               echo "## ShellCheck Report"
