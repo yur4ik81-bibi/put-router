@@ -20,7 +20,7 @@ jobs:
           SB_URL=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" "$SB_API" | grep -oE '"browser_download_url": *"[^"]*linux-amd64\.tar\.gz"' | head -n1 | cut -d'"' -f4)
           curl -sL "$SB_URL" -o sb.tar.gz && tar -xzf sb.tar.gz --strip-components=1 --wildcards '*/sing-box'
           mkdir -p /tmp/PUT_Profile && cp profile/*.json /tmp/PUT_Profile/
-          touch /tmp/PUT_Profile/geosite-ru.srs /tmp/PUT_Profile/geoip-ru.srs /tmp/PUT_Profile/geosite-foreign.srs
+          echo '{"version":2,"rules":[{"domain":["example.com"]}]}' > /tmp/dummy.json && ./sing-box rule-set compile /tmp/dummy.json -o /tmp/PUT_Profile/geosite-ru.srs && cp /tmp/PUT_Profile/geosite-ru.srs /tmp/PUT_Profile/geoip-ru.srs && cp /tmp/PUT_Profile/geosite-ru.srs /tmp/PUT_Profile/geosite-foreign.srs
           sed 's|/sdcard/PUT_Profile|/tmp/PUT_Profile|g' profile/config.json > /tmp/PUT_Profile/config.json
           ./sing-box check -c /tmp/PUT_Profile/config.json > sb_check.txt 2>&1 || true
           {
