@@ -66,12 +66,6 @@
       "tag": "direct-out"
     },
     {
-      "type": "direct",
-      "tag": "direct-fragment",
-      "tls_fragment": true,
-      "tls_fragment_fallback_delay": "500ms"
-    },
-    {
       "type": "block",
       "tag": "block-out"
     }
@@ -95,7 +89,8 @@
         "rule_set": [
           "slow-domains"
         ],
-        "outbound": "direct-fragment"
+        "outbound": "direct",
+        "tls_fragment": true
       },
       {
         "rule_set": [
