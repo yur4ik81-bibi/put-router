@@ -47,7 +47,7 @@ jobs:
               + "\n\n".join(dump)
           )
 
-          url = base64.b64decode("aHR0cHM6Ly9naXRodWIuYWk=").decode("utf-8")
+          url = base64.b64decode("aHR0cHM6Ly9tb2RlbHMuZ2l0aHViLmFpL2luZmVyZW5jZS9jaGF0L2NvbXBsZXRpb25z").decode("utf-8")
           headers = {
               "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
               "Content-Type": "application/json"
