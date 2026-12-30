@@ -136,7 +136,6 @@ start_put() {
         log "ERROR: config check failed"
         exit 1
     fi
-    setup_dummy_tun
     setup_iptables
     nohup "$BIN" run -c "$PROFILE_DIR/config.json" >>"$LOG_FILE" 2>&1 &
     echo $! > "$PID_FILE"
@@ -150,7 +149,6 @@ stop_put() {
     fi
     killall -9 sing-box 2>/dev/null || true
     clean_iptables
-    remove_dummy_tun
     log "STOPPED"
 }
 
