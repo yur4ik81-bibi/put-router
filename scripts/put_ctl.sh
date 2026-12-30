@@ -49,6 +49,10 @@ setup_iptables() {
 
     iptables -t mangle -N PUT_PREROUTING 2>/dev/null || iptables -t mangle -F PUT_PREROUTING
     iptables -t mangle -N PUT_OUTPUT 2>/dev/null || iptables -t mangle -F PUT_OUTPUT
+    iptables -t mangle -A PUT_OUTPUT -o lo -j RETURN
+    for uid in 0 1000 2000; do
+        iptables -t mangle -A PUT_OUTPUT -m owner --uid-owner "$uid" -j RETURN
+    done
 
     iptables -t mangle -A PUT_PREROUTING -m addrtype --dst-type LOCAL -j RETURN
     for net in 0.0.0.0/8 10.0.0.0/8 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 240.0.0.0/4; do
@@ -86,6 +90,10 @@ setup_iptables() {
 
     ip6tables -t mangle -N PUT_PREROUTING 2>/dev/null || ip6tables -t mangle -F PUT_PREROUTING
     ip6tables -t mangle -N PUT_OUTPUT 2>/dev/null || ip6tables -t mangle -F PUT_OUTPUT
+    ip6tables -t mangle -A PUT_OUTPUT -o lo -j RETURN
+    for uid in 0 1000 2000; do
+        ip6tables -t mangle -A PUT_OUTPUT -m owner --uid-owner "$uid" -j RETURN
+    done
 
     ip6tables -t mangle -A PUT_PREROUTING -m addrtype --dst-type LOCAL -j RETURN
     for net6 in ::1/128 fe80::/10 fc00::/7 ff00::/8; do
