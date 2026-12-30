@@ -1,4 +1,4 @@
-name: PUT Router 3-Model & Static Audit
+name: PUT Router Static & Core Check
 on:
   push:
     branches: [ main ]
@@ -9,13 +9,11 @@ permissions:
   issues: write
 
 jobs:
-  audit:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Run ShellCheck & sing-box check
-        continue-on-error: true
+      - name: ShellCheck & sing-box check
         run: |
           shellcheck -s sh service.sh uninstall.sh scripts/put_ctl.sh > sc.txt 2>&1 || true
           SB_API=$(echo "aHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy9TYWdlcm5ldC9zaW5nLWJveC9yZWxlYXNlcy9sYXRlc3Q=" | base64 -d)
@@ -25,62 +23,16 @@ jobs:
           touch /tmp/PUT_Profile/geosite-ru.srs /tmp/PUT_Profile/geoip-ru.srs /tmp/PUT_Profile/geosite-foreign.srs
           sed 's|/sdcard/PUT_Profile|/tmp/PUT_Profile|g' profile/config.json > /tmp/PUT_Profile/config.json
           ./sing-box check -c /tmp/PUT_Profile/config.json > sb_check.txt 2>&1 || true
-
-      - name: 3-Model AI Audit Council
+          {
+            echo "## 1. ShellCheck"
+            echo '```'
+            cat sc.txt
+            echo '```'
+            echo "## 2. sing-box check"
+            echo '```'
+            cat sb_check.txt
+            echo '```'
+          } > static_report.md
+          gh issue create --title "Static Check $(date -u +%Y-%m-%d_%H:%M)" --body-file static_report.md
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python3 - << 'PY'
-          import os, json, time, base64, urllib.request, urllib.error
-
-          files = ["service.sh", "uninstall.sh", "scripts/put_ctl.sh", "profile/config.json", "sc.txt", "sb_check.txt"]
-          dump = [f"=== {f} ===\n{open(f, encoding='utf-8', errors='ignore').read()}" for f in files if os.path.exists(f)]
-          prompt = (
-              "Ты — ведущий сетевой архитектор Linux/Android (Magisk/KernelSU) и эксперт по sing-box v1.14.12.\n"
-              "Проведи жёсткий технический аудит модуля «П.У.Т.Ь.» v2.0 для Android 14 (arm64, LineageOS 21).\n"
-              "Проверь:\n"
-              "1. TPROXY (порт 12345) IPv4 + IPv6: битовые маски fwmark 0x100000/0x100000 и default_mark 2097152 (0x200000) против netd/routectrl на rmnet_data0.\n"
-              "2. Исключение локальных сетей и порта моста 8765.\n"
-              "3. Плитку VPN в шторке (пустой tun0 без маршрутов + ip monitor link).\n"
-              "4. Точный синтаксис sing-box v1.14.12: как настроить Полосу 3 (замедляемые сервисы в РФ — фрагментация/спуфинг TLS без потери IP РФ, исправляя ошибку unknown field 'tls_fragment' в direct outbound), двухрукавный DNS (РФ -> 77.88.8.8, остальное -> DoH в proxy) и rule_set.\n"
-              "5. Дай конкретный список багов и готовые исправленные фрагменты кода.\n\n" + "\n\n".join(dump)
-          )
-
-          url = base64.b64decode("aHR0cHM6Ly90ZXh0LnBvbGxpbmF0aW9ucy5haS9vcGVuYWk=").decode("utf-8")
-          headers = {
-              "Content-Type": "application/json",
-              "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) GitHubActions-Audit/2.0"
-          }
-
-          sc_txt = open("sc.txt").read() if os.path.exists("sc.txt") else ""
-          sb_txt = open("sb_check.txt").read() if os.path.exists("sb_check.txt") else ""
-          report = [
-              f"# Автоматический аудит модуля «П.У.Т.Ь.» v2.0\n"
-              f"## 1. Статический анализ ShellCheck\n```\n{sc_txt}\n```\n"
-              f"## 2. Нативная проверка ядра sing-box check\n```\n{sb_txt}\n```\n"
-          ]
-
-          models = ["openai-fast", "gpt-oss-20b", "ovh-reasoning"]
-          for idx, model in enumerate(models):
-              if idx > 0:
-                  time.sleep(50)
-              try:
-                  body = json.dumps({
-                      "model": model,
-                      "messages": [{"role": "user", "content": prompt}],
-                      "seed": 42 + idx
-                  }).encode("utf-8")
-                  req = urllib.request.Request(url, data=body, headers=headers)
-                  with urllib.request.urlopen(req, timeout=120) as resp:
-                      res = json.loads(resp.read().decode("utf-8"))
-                      txt = res["choices"][0]["message"]["content"]
-                      report.append(f"## Аудитор {idx+1}: {model}\n\n{txt}\n\n---\n")
-              except urllib.error.HTTPError as e:
-                  err_body = e.read().decode("utf-8", errors="ignore")
-                  report.append(f"## Аудитор {idx+1}: {model}\n\nHTTP {e.code}: {err_body[:300]}\n\n---\n")
-              except Exception as e:
-                  report.append(f"## Аудитор {idx+1}: {model}\n\nОшибка: {e}\n\n---\n")
-
-          open("audit_report.md", "w", encoding="utf-8").write("\n".join(report))
-          PY
-          gh issue create --title "3-Model Audit $(date -u +%Y-%m-%d_%H:%M)" --body-file audit_report.md
