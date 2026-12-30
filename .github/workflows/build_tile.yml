@@ -1,0 +1,32 @@
+name: Build PutTile APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tile_src/**'
+      - '.github/workflows/build_tile.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build_apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile PutTile.apk
+        run: |
+          ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -name "android.jar" | sort -V | tail -n1)
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n1)
+          mkdir -p b/gen b/classes b/dex
+          "$BUILD_TOOLS/aapt2" compile --dir tile_src/res -o b/res.zip
+          "$BUILD_TOOLS/aapt2" link -o b/unaligned.apk -I "$ANDROID_JAR" --manifest tile_src/AndroidManifest.xml --java b/gen b/res.zip
+          javac -source 1.8 -target 1.8 -cp "$ANDROID_JAR" -d b/classes $(find tile_src/src b/gen -name "*.java")
+          "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --output b/dex $(find b/classes -name "*.class")
+          (cd b/dex && zip -q ../unaligned.apk classes.dex)
+          "$BUILD_TOOLS/zipalign" -f 4 b/unaligned.apk b/aligned.apk
+          keytool -genkeypair -v -keystore b/k.jks -storepass 123456 -keypass 123456 -alias put -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=PUT" >/dev/null 2>&1
+          "$BUILD_TOOLS/apksigner" sign --ks b/k.jks --ks-pass pass:123456 --out PutTile.apk b/aligned.apk
+          gh release upload v2.1 PutTile.apk --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
