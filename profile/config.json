@@ -27,7 +27,7 @@
         "server": "dns-local"
       }
     ],
-    "final": "dns-proxy",
+    "final": "dns-local",
     "strategy": "prefer_ipv4"
   },
   "inbounds": [
@@ -111,7 +111,7 @@
           "geosite-foreign",
           "custom-domains"
         ],
-        "outbound": "proxy-out"
+        "outbound": "direct-out"
       }
     ],
     "rule_set": [
@@ -153,6 +153,6 @@
       }
     ],
     "final": "direct-out",
-    "default_domain_resolver": "dns-proxy"
+    "default_domain_resolver": "dns-local"
   }
 }

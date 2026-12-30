@@ -20,7 +20,7 @@ init_profile() {
     done
     if [ ! -d "$PROFILE_DIR" ]; then
         mkdir -p "$PROFILE_DIR"
-        cp -rf "$MODDIR/default_profile/"* "$PROFILE_DIR/"
+        cp -rf "$MODDIR/profile/"* "$PROFILE_DIR/"
     fi
 }
 
@@ -145,9 +145,17 @@ start_put() {
         exit 1
     fi
     setup_iptables
-    nohup "$BIN" run -c "$PROFILE_DIR/config.json" >>"$LOG_FILE" 2>&1 &
-    echo $! > "$PID_FILE"
-    log "STARTED PID $(cat "$PID_FILE")"
+        nohup "$BIN" run -c "$PROFILE_DIR/config.json" >>"$LOG_FILE" 2>&1 &
+    NEW_PID=$!
+    sleep 2
+    if kill -0 "$NEW_PID" 2>/dev/null; then
+        echo "$NEW_PID" > "$PID_FILE"
+        log "STARTED PID $NEW_PID"
+    else
+        clean_iptables
+        log "ERROR: sing-box exited early, iptables rolled back"
+        exit 1
+    fi
 }
 
 stop_put() {
