@@ -17,7 +17,7 @@ jobs:
         run: |
           shellcheck -s sh service.sh uninstall.sh scripts/put_ctl.sh > sc.txt 2>&1 || true
           SB_API=$(echo "aHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy9TYWdlcm5ldC9zaW5nLWJveC9yZWxlYXNlcy9sYXRlc3Q=" | base64 -d)
-          SB_URL=$(curl -s "$SB_API" | grep -oE '"browser_download_url": *"[^"]*linux-amd64\.tar\.gz"' | head -n1 | cut -d'"' -f4)
+          SB_URL=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" "$SB_API" | grep -oE '"browser_download_url": *"[^"]*linux-amd64\.tar\.gz"' | head -n1 | cut -d'"' -f4)
           curl -sL "$SB_URL" -o sb.tar.gz && tar -xzf sb.tar.gz --strip-components=1 --wildcards '*/sing-box'
           mkdir -p /tmp/PUT_Profile && cp profile/*.json /tmp/PUT_Profile/
           touch /tmp/PUT_Profile/geosite-ru.srs /tmp/PUT_Profile/geoip-ru.srs /tmp/PUT_Profile/geosite-foreign.srs
