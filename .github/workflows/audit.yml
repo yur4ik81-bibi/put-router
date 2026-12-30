@@ -47,14 +47,15 @@ jobs:
               + "\n\n".join(dump)
           )
 
-          url = base64.b64decode("aHR0cHM6Ly9tb2RlbHMuaW5mZXJlbmNlLmFpLmF6dXJlLmNvbS9jaGF0L2NvbXBsZXRpb25z").decode("utf-8")
+          url = base64.b64decode("aHR0cHM6Ly9naXRodWIuYWk=").decode("utf-8")
           headers = {
               "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
               "Content-Type": "application/json"
           }
 
-          report = ["# Автоматический аудит модуля «П.У.Т.Ь.» v2.0\n"]
-          for model in ["DeepSeek-R1", "o3-mini", "gpt-4o"]:
+          sc_txt = open("sc.txt").read() if os.path.exists("sc.txt") else ""
+          report = ["# Автоматический аудит модуля «П.У.Т.Ь.» v2.0\n## Статический анализ ShellCheck\n```\n" + sc_txt + "\n```\n"]
+          for model in ["deepseek/DeepSeek-R1", "openai/o3-mini", "openai/gpt-4o"]:
               try:
                   body = json.dumps({
                       "model": model,
