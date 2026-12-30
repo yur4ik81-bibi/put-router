@@ -31,7 +31,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 - << 'PY'
-          import os, json, base64, urllib.request, urllib.error
+          import os, json, time, base64, urllib.request, urllib.error
 
           files = ["service.sh", "uninstall.sh", "scripts/put_ctl.sh", "profile/config.json", "sc.txt", "sb_check.txt"]
           dump = [f"=== {f} ===\n{open(f, encoding='utf-8', errors='ignore').read()}" for f in files if os.path.exists(f)]
@@ -60,23 +60,26 @@ jobs:
               f"## 2. Нативная проверка ядра sing-box check\n```\n{sb_txt}\n```\n"
           ]
 
-          for model in ["deepseek-r1", "openai-reasoning", "qwen-coder"]:
+          models = ["openai-fast", "gpt-oss-20b", "ovh-reasoning"]
+          for idx, model in enumerate(models):
+              if idx > 0:
+                  time.sleep(50)
               try:
                   body = json.dumps({
                       "model": model,
                       "messages": [{"role": "user", "content": prompt}],
-                      "seed": 42
+                      "seed": 42 + idx
                   }).encode("utf-8")
                   req = urllib.request.Request(url, data=body, headers=headers)
                   with urllib.request.urlopen(req, timeout=120) as resp:
                       res = json.loads(resp.read().decode("utf-8"))
                       txt = res["choices"][0]["message"]["content"]
-                      report.append(f"## Аудитор: {model}\n\n{txt}\n\n---\n")
+                      report.append(f"## Аудитор {idx+1}: {model}\n\n{txt}\n\n---\n")
               except urllib.error.HTTPError as e:
                   err_body = e.read().decode("utf-8", errors="ignore")
-                  report.append(f"## Аудитор: {model}\n\nHTTP {e.code}: {err_body[:300]}\n\n---\n")
+                  report.append(f"## Аудитор {idx+1}: {model}\n\nHTTP {e.code}: {err_body[:300]}\n\n---\n")
               except Exception as e:
-                  report.append(f"## Аудитор: {model}\n\nОшибка: {e}\n\n---\n")
+                  report.append(f"## Аудитор {idx+1}: {model}\n\nОшибка: {e}\n\n---\n")
 
           open("audit_report.md", "w", encoding="utf-8").write("\n".join(report))
           PY
