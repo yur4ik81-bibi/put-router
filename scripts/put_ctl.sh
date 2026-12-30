@@ -1,134 +1,171 @@
 #!/system/bin/sh
+# П.У.Т.Ь. v2.1 - Контроллер гибридного роутера (TPROXY + Шторка VPN + DIVERT)
 MODDIR="/data/adb/modules/put_router"
+PROFILE_DIR="/sdcard/PUT_Profile"
 BIN="$MODDIR/system/bin/sing-box"
-PROF_DIR="/sdcard/PUT_Profile"
-CONF="$PROF_DIR/config.json"
-PID_FILE="/data/local/tmp/put_singbox.pid"
-LOG_FILE="$PROF_DIR/put.log"
+PID_FILE="/dev/put_singbox.pid"
+LOG_FILE="$PROFILE_DIR/put.log"
 
 TPROXY_PORT=12345
 FWMARK="0x100000"
-BYPASS_MARK="0x200000"
-TABLE_ID=100
+ROUTE_TABLE=100
 
-setup_tun() {
-    if ! ip link show tun0 >/dev/null 2>&1; then
-        ip tuntap add dev tun0 mode tun 2>/dev/null
-    fi
-    ip link set tun0 up 2>/dev/null
+log() {
+    echo "[$(date)] $1" >> "$LOG_FILE"
 }
 
-clean_rules() {
-    ip rule del fwmark ${FWMARK}/${FWMARK} table ${TABLE_ID} 2>/dev/null
-    ip route del local 0.0.0.0/0 dev lo table ${TABLE_ID} 2>/dev/null
-    ip -6 rule del fwmark ${FWMARK}/${FWMARK} table ${TABLE_ID} 2>/dev/null
-    ip -6 route del local ::/0 dev lo table ${TABLE_ID} 2>/dev/null
-
-    iptables -t mangle -D PREROUTING -j PUT_PREROUTING 2>/dev/null
-    iptables -t mangle -D OUTPUT -j PUT_OUTPUT 2>/dev/null
-    iptables -t mangle -F PUT_PREROUTING 2>/dev/null
-    iptables -t mangle -X PUT_PREROUTING 2>/dev/null
-    iptables -t mangle -F PUT_OUTPUT 2>/dev/null
-    iptables -t mangle -X PUT_OUTPUT 2>/dev/null
-
-    ip6tables -t mangle -D PREROUTING -j PUT_PREROUTING 2>/dev/null
-    ip6tables -t mangle -D OUTPUT -j PUT_OUTPUT 2>/dev/null
-    ip6tables -t mangle -F PUT_PREROUTING 2>/dev/null
-    ip6tables -t mangle -X PUT_PREROUTING 2>/dev/null
-    ip6tables -t mangle -F PUT_OUTPUT 2>/dev/null
-    ip6tables -t mangle -X PUT_OUTPUT 2>/dev/null
-}
-
-apply_rules() {
-    clean_rules
-
-    ip rule add fwmark ${FWMARK}/${FWMARK} table ${TABLE_ID} pref 100
-    ip route add local 0.0.0.0/0 dev lo table ${TABLE_ID}
-    ip -6 rule add fwmark ${FWMARK}/${FWMARK} table ${TABLE_ID} pref 100
-    ip -6 route add local ::/0 dev lo table ${TABLE_ID}
-
-    # --- IPv4 mangle ---
-    iptables -t mangle -N PUT_PREROUTING
-    iptables -t mangle -A PUT_PREROUTING -i lo -j RETURN
-    iptables -t mangle -A PUT_PREROUTING -i tun0 -j RETURN
-    for net in 127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 255.255.255.255/32; do
-        iptables -t mangle -A PUT_PREROUTING -d "$net" -j RETURN
+init_profile() {
+    while [ ! -d "/sdcard/Android" ]; do
+        sleep 1
     done
-    iptables -t mangle -A PUT_PREROUTING -p tcp --dport 8765 -j RETURN
-    iptables -t mangle -A PUT_PREROUTING -p tcp --sport 8765 -j RETURN
-    iptables -t mangle -A PUT_PREROUTING -p tcp -j TPROXY --on-port ${TPROXY_PORT} --tproxy-mark ${FWMARK}/${FWMARK}
-    iptables -t mangle -A PUT_PREROUTING -p udp -j TPROXY --on-port ${TPROXY_PORT} --tproxy-mark ${FWMARK}/${FWMARK}
-    iptables -t mangle -I PREROUTING 1 -j PUT_PREROUTING
+    if [ ! -d "$PROFILE_DIR" ]; then
+        mkdir -p "$PROFILE_DIR"
+        cp -rf "$MODDIR/default_profile/"* "$PROFILE_DIR/"
+    fi
+}
 
-    iptables -t mangle -N PUT_OUTPUT
-    iptables -t mangle -A PUT_OUTPUT -o lo -j RETURN
-    iptables -t mangle -A PUT_OUTPUT -o tun0 -j RETURN
-    iptables -t mangle -A PUT_OUTPUT -m mark --mark ${BYPASS_MARK}/${BYPASS_MARK} -j RETURN
-    for net in 127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 255.255.255.255/32; do
+setup_dummy_tun() {
+    if ! ip link show tun0 >/dev/null 2>&1; then
+        ip tuntap add mode tun dev tun0 2>/dev/null || true
+        ip addr add 10.255.255.1/30 dev tun0 2>/dev/null || true
+        ip link set tun0 up 2>/dev/null || true
+    fi
+}
+
+remove_dummy_tun() {
+    ip link set tun0 down 2>/dev/null || true
+    ip tuntap del mode tun dev tun0 2>/dev/null || true
+}
+
+setup_iptables() {
+    ip rule del fwmark "$FWMARK/$FWMARK" table "$ROUTE_TABLE" 2>/dev/null || true
+    ip route flush table "$ROUTE_TABLE" 2>/dev/null || true
+    ip rule add fwmark "$FWMARK/$FWMARK" table "$ROUTE_TABLE" pref 15000
+    ip route add local 0.0.0.0/0 dev lo table "$ROUTE_TABLE"
+
+    iptables -t mangle -N PUT_DIVERT 2>/dev/null || iptables -t mangle -F PUT_DIVERT
+    iptables -t mangle -A PUT_DIVERT -j MARK --set-xmark "$FWMARK/$FWMARK"
+    iptables -t mangle -A PUT_DIVERT -j ACCEPT
+
+    iptables -t mangle -N PUT_PREROUTING 2>/dev/null || iptables -t mangle -F PUT_PREROUTING
+    iptables -t mangle -N PUT_OUTPUT 2>/dev/null || iptables -t mangle -F PUT_OUTPUT
+
+    for net in 0.0.0.0/8 10.0.0.0/8 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 240.0.0.0/4; do
+        iptables -t mangle -A PUT_PREROUTING -d "$net" -j RETURN
         iptables -t mangle -A PUT_OUTPUT -d "$net" -j RETURN
     done
-    iptables -t mangle -A PUT_OUTPUT -p tcp --dport 8765 -j RETURN
+    iptables -t mangle -A PUT_PREROUTING -p tcp --dport 8765 -j RETURN
     iptables -t mangle -A PUT_OUTPUT -p tcp --sport 8765 -j RETURN
-    iptables -t mangle -A PUT_OUTPUT -p tcp -j MARK --set-xmark ${FWMARK}/${FWMARK}
-    iptables -t mangle -A PUT_OUTPUT -p udp -j MARK --set-xmark ${FWMARK}/${FWMARK}
+
+    iptables -t mangle -A PUT_PREROUTING -p tcp -m socket -j PUT_DIVERT
+    iptables -t mangle -A PUT_OUTPUT -m mark --mark 0x200000/0x200000 -j RETURN
+
+    iptables -t mangle -A PUT_OUTPUT -p tcp -j MARK --set-xmark "$FWMARK/$FWMARK"
+    iptables -t mangle -A PUT_OUTPUT -p udp -j MARK --set-xmark "$FWMARK/$FWMARK"
+    iptables -t mangle -A PUT_PREROUTING -p tcp -j TPROXY --on-port "$TPROXY_PORT" --tproxy-mark "$FWMARK/$FWMARK"
+    iptables -t mangle -A PUT_PREROUTING -p udp -j TPROXY --on-port "$TPROXY_PORT" --tproxy-mark "$FWMARK/$FWMARK"
+
+    iptables -t mangle -D PREROUTING -j PUT_PREROUTING 2>/dev/null || true
+    iptables -t mangle -D OUTPUT -j PUT_OUTPUT 2>/dev/null || true
+    iptables -t mangle -I PREROUTING 1 -j PUT_PREROUTING
     iptables -t mangle -I OUTPUT 1 -j PUT_OUTPUT
 
-    # --- IPv6 mangle ---
-    ip6tables -t mangle -N PUT_PREROUTING
-    ip6tables -t mangle -A PUT_PREROUTING -i lo -j RETURN
-    ip6tables -t mangle -A PUT_PREROUTING -i tun0 -j RETURN
-    for net in ::1/128 fc00::/7 fe80::/10 ff00::/8; do
-        ip6tables -t mangle -A PUT_PREROUTING -d "$net" -j RETURN
-    done
-    ip6tables -t mangle -A PUT_PREROUTING -p tcp --dport 8765 -j RETURN
-    ip6tables -t mangle -A PUT_PREROUTING -p tcp -j TPROXY --on-port ${TPROXY_PORT} --tproxy-mark ${FWMARK}/${FWMARK}
-    ip6tables -t mangle -A PUT_PREROUTING -p udp -j TPROXY --on-port ${TPROXY_PORT} --tproxy-mark ${FWMARK}/${FWMARK}
-    ip6tables -t mangle -I PREROUTING 1 -j PUT_PREROUTING
+    ip -6 rule del fwmark "$FWMARK/$FWMARK" table "$ROUTE_TABLE" 2>/dev/null || true
+    ip -6 route flush table "$ROUTE_TABLE" 2>/dev/null || true
+    ip -6 rule add fwmark "$FWMARK/$FWMARK" table "$ROUTE_TABLE" pref 15000 2>/dev/null || true
+    ip -6 route add local ::/0 dev lo table "$ROUTE_TABLE" 2>/dev/null || true
 
-    ip6tables -t mangle -N PUT_OUTPUT
-    ip6tables -t mangle -A PUT_OUTPUT -o lo -j RETURN
-    ip6tables -t mangle -A PUT_OUTPUT -o tun0 -j RETURN
-    ip6tables -t mangle -A PUT_OUTPUT -m mark --mark ${BYPASS_MARK}/${BYPASS_MARK} -j RETURN
-    for net in ::1/128 fc00::/7 fe80::/10 ff00::/8; do
-        ip6tables -t mangle -A PUT_OUTPUT -d "$net" -j RETURN
+    ip6tables -t mangle -N PUT_DIVERT 2>/dev/null || ip6tables -t mangle -F PUT_DIVERT
+    ip6tables -t mangle -A PUT_DIVERT -j MARK --set-xmark "$FWMARK/$FWMARK"
+    ip6tables -t mangle -A PUT_DIVERT -j ACCEPT
+
+    ip6tables -t mangle -N PUT_PREROUTING 2>/dev/null || ip6tables -t mangle -F PUT_PREROUTING
+    ip6tables -t mangle -N PUT_OUTPUT 2>/dev/null || ip6tables -t mangle -F PUT_OUTPUT
+
+    for net6 in ::1/128 fe80::/10 fc00::/7 ff00::/8; do
+        ip6tables -t mangle -A PUT_PREROUTING -d "$net6" -j RETURN
+        ip6tables -t mangle -A PUT_OUTPUT -d "$net6" -j RETURN
     done
-    ip6tables -t mangle -A PUT_OUTPUT -p tcp --dport 8765 -j RETURN
-    ip6tables -t mangle -A PUT_OUTPUT -p tcp -j MARK --set-xmark ${FWMARK}/${FWMARK}
-    ip6tables -t mangle -A PUT_OUTPUT -p udp -j MARK --set-xmark ${FWMARK}/${FWMARK}
+    ip6tables -t mangle -A PUT_PREROUTING -p tcp -m socket -j PUT_DIVERT
+    ip6tables -t mangle -A PUT_OUTPUT -m mark --mark 0x200000/0x200000 -j RETURN
+    ip6tables -t mangle -A PUT_OUTPUT -p tcp -j MARK --set-xmark "$FWMARK/$FWMARK"
+    ip6tables -t mangle -A PUT_OUTPUT -p udp -j MARK --set-xmark "$FWMARK/$FWMARK"
+    ip6tables -t mangle -A PUT_PREROUTING -p tcp -j TPROXY --on-port "$TPROXY_PORT" --tproxy-mark "$FWMARK/$FWMARK"
+    ip6tables -t mangle -A PUT_PREROUTING -p udp -j TPROXY --on-port "$TPROXY_PORT" --tproxy-mark "$FWMARK/$FWMARK"
+
+    ip6tables -t mangle -D PREROUTING -j PUT_PREROUTING 2>/dev/null || true
+    ip6tables -t mangle -D OUTPUT -j PUT_OUTPUT 2>/dev/null || true
+    ip6tables -t mangle -I PREROUTING 1 -j PUT_PREROUTING
     ip6tables -t mangle -I OUTPUT 1 -j PUT_OUTPUT
 }
 
+clean_iptables() {
+    iptables -t mangle -D PREROUTING -j PUT_PREROUTING 2>/dev/null || true
+    iptables -t mangle -D OUTPUT -j PUT_OUTPUT 2>/dev/null || true
+    iptables -t mangle -F PUT_PREROUTING 2>/dev/null || true
+    iptables -t mangle -F PUT_OUTPUT 2>/dev/null || true
+    iptables -t mangle -F PUT_DIVERT 2>/dev/null || true
+    iptables -t mangle -X PUT_PREROUTING 2>/dev/null || true
+    iptables -t mangle -X PUT_OUTPUT 2>/dev/null || true
+    iptables -t mangle -X PUT_DIVERT 2>/dev/null || true
+    ip rule del fwmark "$FWMARK/$FWMARK" table "$ROUTE_TABLE" 2>/dev/null || true
+    ip route flush table "$ROUTE_TABLE" 2>/dev/null || true
+
+    ip6tables -t mangle -D PREROUTING -j PUT_PREROUTING 2>/dev/null || true
+    ip6tables -t mangle -D OUTPUT -j PUT_OUTPUT 2>/dev/null || true
+    ip6tables -t mangle -F PUT_PREROUTING 2>/dev/null || true
+    ip6tables -t mangle -F PUT_OUTPUT 2>/dev/null || true
+    ip6tables -t mangle -F PUT_DIVERT 2>/dev/null || true
+    ip6tables -t mangle -X PUT_PREROUTING 2>/dev/null || true
+    ip6tables -t mangle -X PUT_OUTPUT 2>/dev/null || true
+    ip6tables -t mangle -X PUT_DIVERT 2>/dev/null || true
+    ip -6 rule del fwmark "$FWMARK/$FWMARK" table "$ROUTE_TABLE" 2>/dev/null || true
+    ip -6 route flush table "$ROUTE_TABLE" 2>/dev/null || true
+}
+
 start_put() {
-    [ ! -f "$CONF" ] && mkdir -p "$PROF_DIR" && cp -rn "$MODDIR/profile/"* "$PROF_DIR/"
-    if ! "$BIN" check -c "$CONF" >> "$LOG_FILE" 2>&1; then
-        echo "[$(date)] ERROR: config check failed" >> "$LOG_FILE"
+    init_profile
+    stop_put >/dev/null 2>&1 || true
+    if ! "$BIN" check -c "$PROFILE_DIR/config.json" >>"$LOG_FILE" 2>&1; then
+        log "ERROR: config check failed"
         exit 1
     fi
-    stop_put
-    setup_tun
-    nohup "$BIN" run -c "$CONF" -D "$PROF_DIR" >> "$LOG_FILE" 2>&1 &
+    setup_dummy_tun
+    setup_iptables
+    nohup "$BIN" run -c "$PROFILE_DIR/config.json" >>"$LOG_FILE" 2>&1 &
     echo $! > "$PID_FILE"
-    sleep 1
-    apply_rules
-    echo "[$(date)] P.U.T. started (PID $(cat $PID_FILE))" >> "$LOG_FILE"
+    log "STARTED PID $(cat "$PID_FILE")"
 }
 
 stop_put() {
-    clean_rules
     if [ -f "$PID_FILE" ]; then
-        kill "$(cat "$PID_FILE")" 2>/dev/null
+        kill "$(cat "$PID_FILE")" 2>/dev/null || true
         rm -f "$PID_FILE"
     fi
-    pkill -f "$BIN" 2>/dev/null
-    ip link set tun0 down 2>/dev/null
-    ip tuntap del dev tun0 mode tun 2>/dev/null
-    echo "[$(date)] P.U.T. stopped and rules cleaned" >> "$LOG_FILE"
+    killall -9 sing-box 2>/dev/null || true
+    clean_iptables
+    remove_dummy_tun
+    log "STOPPED"
+}
+
+watch_tile() {
+    ip monitor link | while read -r line; do
+        case "$line" in
+            *"tun0"*"DOWN"*|*"Deleted"*"tun0"*)
+                if [ -f "$PID_FILE" ]; then
+                    log "Tile VPN disabled by user -> stopping PUT"
+                    stop_put
+                fi
+                ;;
+        esac
+    done
 }
 
 case "$1" in
     start) start_put ;;
     stop) stop_put ;;
-    restart) stop_put; sleep 1; start_put ;;
+    restart) start_put ;;
+    watch) watch_tile ;;
     status)
         if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
             echo "RUNNING (PID $(cat "$PID_FILE"))"
@@ -136,5 +173,5 @@ case "$1" in
             echo "STOPPED"
         fi
         ;;
-    *) echo "Usage: $0 {start|stop|restart|status}" ;;
+    *) echo "Usage: $0 {start|stop|restart|status|watch}" ;;
 esac
