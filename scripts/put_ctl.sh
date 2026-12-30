@@ -198,6 +198,13 @@ case "$1" in
     restart) start_put ;;
     watch) watch_tile ;;
     test|self-test) self_test ;;
+    toggle)
+        if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
+            stop_put
+        else
+            start_put
+        fi
+        ;;
     status)
         if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
             echo "RUNNING (PID $(cat "$PID_FILE"))"
@@ -205,5 +212,5 @@ case "$1" in
             echo "STOPPED"
         fi
         ;;
-    *) echo "Usage: $0 {start|stop|restart|status|test|watch}" ;;
+    *) echo "Usage: $0 {start|stop|restart|toggle|status|test|watch}" ;;
 esac
