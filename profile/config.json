@@ -89,8 +89,14 @@
         "rule_set": [
           "slow-domains"
         ],
-        "outbound": "direct",
+        "action": "route-options",
         "tls_fragment": true
+      },
+      {
+        "rule_set": [
+          "slow-domains"
+        ],
+        "outbound": "direct"
       },
       {
         "rule_set": [
@@ -146,6 +152,7 @@
         "path": "/sdcard/PUT_Profile/custom-domains.json"
       }
     ],
-    "final": "direct-out"
+    "final": "direct-out",
+    "default_domain_resolver": "dns-ru"
   }
 }
