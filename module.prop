@@ -1,0 +1,7 @@
+id=put_router
+name=P.U.T. Hybrid Router (П.У.Т.Ь.)
+version=v2.1
+versionCode=210
+author=Yura & Bibi
+description=Гибридный четырёхполосный маршрутизатор для Android 14 (sing-box TPROXY + PUT_DIVERT + защита UID)
+updateJson=https://raw.githubusercontent.com/yur4ik81-bibi/put-router/main/update.json
