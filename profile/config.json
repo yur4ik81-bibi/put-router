@@ -96,7 +96,7 @@
         "rule_set": [
           "slow-domains"
         ],
-        "outbound": "direct"
+        "outbound": "direct-ru"
       },
       {
         "rule_set": [
