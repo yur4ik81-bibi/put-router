@@ -183,12 +183,12 @@ watch_tile() {
 
 self_test() {
     echo "=== P.U.T. v2.1 Self-Test ==="
-    [ -x "$BIN" ] && echo "[OK] Binary: $BIN" || { echo "[FAIL] Binary missing: $BIN"; return 1; }
-    [ -f "$PROFILE_DIR/config.json" ] && echo "[OK] Config: $PROFILE_DIR/config.json" || { echo "[FAIL] Config missing"; return 1; }
+    if [ -x "$BIN" ]; then echo "[OK] Binary: $BIN"; else echo "[FAIL] Binary missing: $BIN"; return 1; fi
+    if [ -f "$PROFILE_DIR/config.json" ]; then echo "[OK] Config: $PROFILE_DIR/config.json"; else echo "[FAIL] Config missing"; return 1; fi
     for f in geosite-ru.srs geoip-ru.srs geosite-foreign.srs white-domains.json slow-domains.json custom-domains.json; do
-        [ -s "$PROFILE_DIR/$f" ] && echo "[OK] RuleSet: $f" || echo "[WARN] Missing or empty: $f"
+        if [ -s "$PROFILE_DIR/$f" ]; then echo "[OK] RuleSet: $f"; else echo "[WARN] Missing or empty: $f"; fi
     done
-    "$BIN" check -c "$PROFILE_DIR/config.json" && echo "[OK] sing-box check passed" || { echo "[FAIL] sing-box check failed"; return 1; }
+    if "$BIN" check -c "$PROFILE_DIR/config.json"; then echo "[OK] sing-box check passed"; else echo "[FAIL] sing-box check failed"; return 1; fi
 }
 
 case "$1" in

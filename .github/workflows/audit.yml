@@ -1,38 +1,65 @@
-name: PUT Router Static & Core Check
+name: PUT Router Static Check & Release Builder
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   issues: write
 
 jobs:
-  check:
+  build_and_audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: ShellCheck & sing-box check
+      - name: ShellCheck, sing-box check & Build Magisk ZIP
         run: |
           shellcheck -s sh customize.sh service.sh uninstall.sh scripts/put_ctl.sh > sc.txt 2>&1 || true
+
           SB_API=$(echo "aHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy9TYWdlcm5ldC9zaW5nLWJveC9yZWxlYXNlcy9sYXRlc3Q=" | base64 -d)
-          SB_URL=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" "$SB_API" | grep -oE '"browser_download_url": *"[^"]*linux-amd64\.tar\.gz"' | head -n1 | cut -d'"' -f4)
-          curl -sL "$SB_URL" -o sb.tar.gz && tar -xzf sb.tar.gz --strip-components=1 --wildcards '*/sing-box'
+          REL_JSON=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" "$SB_API")
+          AMD_URL=$(echo "$REL_JSON" | grep -oE '"browser_download_url": *"[^"]*linux-amd64\.tar\.gz"' | head -n1 | cut -d'"' -f4)
+          ARM_URL=$(echo "$REL_JSON" | grep -oE '"browser_download_url": *"[^"]*linux-arm64\.tar\.gz"' | head -n1 | cut -d'"' -f4)
+
+          curl -sL "$AMD_URL" -o sb_amd.tar.gz && tar -xzf sb_amd.tar.gz --strip-components=1 --wildcards '*/sing-box'
           mkdir -p /tmp/PUT_Profile && cp profile/*.json /tmp/PUT_Profile/
-          echo '{"version":2,"rules":[{"domain":["example.com"]}]}' > /tmp/dummy.json && ./sing-box rule-set compile /tmp/dummy.json -o /tmp/PUT_Profile/geosite-ru.srs && cp /tmp/PUT_Profile/geosite-ru.srs /tmp/PUT_Profile/geoip-ru.srs && cp /tmp/PUT_Profile/geosite-ru.srs /tmp/PUT_Profile/geosite-foreign.srs
+
+          GS_RU=$(echo "aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL1NhZ2VyTmV0L3NpbmctZ2Vvc2l0ZS9ydWxlLXNldC9nZW9zaXRlLXJ1LnNycw==" | base64 -d)
+          GI_RU=$(echo "aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL1NhZ2VyTmV0L3NpbmctZ2VvaXAvcnVsZS1zZXQvZ2VvaXAtcnUuc3Jz" | base64 -d)
+          GS_NOT_RU=$(echo "aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL1NhZ2VyTmV0L3NpbmctZ2Vvc2l0ZS9ydWxlLXNldC9nZW9zaXRlLWdlb2xvY2F0aW9uLSElY24uc3Jz" | base64 -d)
+
+          curl -sL "$GS_RU" -o /tmp/PUT_Profile/geosite-ru.srs
+          curl -sL "$GI_RU" -o /tmp/PUT_Profile/geoip-ru.srs
+          echo '{"version":2,"rules":[{"domain_suffix":["openai.com","chatgpt.com","anthropic.com","claude.ai","instagram.com","facebook.com","x.com","twitter.com","discord.com"]}]}' > /tmp/foreign.json
+          ./sing-box rule-set compile /tmp/foreign.json -o /tmp/PUT_Profile/geosite-foreign.srs
+
           sed 's|/sdcard/PUT_Profile|/tmp/PUT_Profile|g' profile/config.json > /tmp/PUT_Profile/config.json
           ./sing-box check -c /tmp/PUT_Profile/config.json > sb_check.txt 2>&1 || true
-          {
-            echo "## 1. ShellCheck"
-            echo '```'
-            cat sc.txt
-            echo '```'
-            echo "## 2. sing-box check"
-            echo '```'
-            cat sb_check.txt
-            echo '```'
-          } > static_report.md
-          gh issue create --title "Static Check $(date -u +%Y-%m-%d_%H:%M)" --body-file static_report.md
+
+          if [ -s sc.txt ] || [ -s sb_check.txt ]; then
+            {
+              echo "## 1. ShellCheck"
+              echo '```'
+              cat sc.txt
+              echo '```'
+              echo "## 2. sing-box check"
+              echo '```'
+              cat sb_check.txt
+              echo '```'
+            } > static_report.md
+            gh issue create --title "Audit Alert $(date -u +%Y-%m-%d_%H:%M)" --body-file static_report.md
+            exit 1
+          fi
+
+          mkdir -p pkg/system/bin pkg/profile
+          cp -r META-INF customize.sh module.prop service.sh uninstall.sh scripts pkg/
+          cp /tmp/PUT_Profile/geosite-ru.srs /tmp/PUT_Profile/geoip-ru.srs /tmp/PUT_Profile/geosite-foreign.srs profile/*.json pkg/profile/
+          curl -sL "$ARM_URL" -o sb_arm.tar.gz && tar -xzf sb_arm.tar.gz --strip-components=1 --wildcards '*/sing-box' -C pkg/system/bin/
+          chmod 0755 pkg/system/bin/sing-box pkg/customize.sh pkg/service.sh pkg/uninstall.sh pkg/scripts/put_ctl.sh
+          (cd pkg && zip -qr ../put_router.zip .)
+
+          gh release delete v2.1 -y 2>/dev/null || true
+          gh release create v2.1 put_router.zip --title "P.U.T. Hybrid Router v2.1" --notes "Автоматическая сборка: sing-box arm64 + актуальные базы geosite-ru/geoip-ru + защита от зависания."
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
