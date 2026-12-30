@@ -1,0 +1,26 @@
+{
+  "version": 3,
+  "rules": [
+    {
+      "domain_suffix": [
+        "2ip.ru",
+        "ifconfig.me",
+        "openai.com",
+        "chatgpt.com",
+        "anthropic.com",
+        "claude.ai",
+        "google.com",
+        "googleapis.com",
+        "instagram.com",
+        "cdninstagram.com",
+        "facebook.com",
+        "fbcdn.net",
+        "x.com",
+        "twitter.com",
+        "discord.com",
+        "discordapp.com",
+        "discord.gg"
+      ]
+    }
+  ]
+}

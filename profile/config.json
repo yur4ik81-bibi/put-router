@@ -1,0 +1,156 @@
+{
+  "log": {
+    "level": "warn",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "tag": "dns-proxy",
+        "type": "https",
+        "server": "1.1.1.1",
+        "detour": "proxy-out"
+      },
+      {
+        "tag": "dns-local",
+        "type": "udp",
+        "server": "77.88.8.8"
+      }
+    ],
+    "rules": [
+      {
+        "rule_set": [
+          "geosite-ru",
+          "white-domains",
+          "slow-domains"
+        ],
+        "server": "dns-local"
+      }
+    ],
+    "final": "dns-proxy",
+    "strategy": "prefer_ipv4"
+  },
+  "inbounds": [
+    {
+      "type": "tproxy",
+      "tag": "tproxy-in",
+      "listen": "::",
+      "listen_port": 12345,
+      "network": [
+        "tcp",
+        "udp"
+      ]
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "anytls",
+      "tag": "proxy-out",
+      "server": "YOUR_SERVER_IP",
+      "server_port": 443,
+      "password": "YOUR_ANYTLS_PASSWORD",
+      "idle_session_check_interval": "30s",
+      "idle_session_timeout": "30s",
+      "min_idle_session": 5,
+      "tls": {
+        "enabled": true,
+        "server_name": "microsoft.com",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        }
+      }
+    },
+    {
+      "type": "direct",
+      "tag": "direct-out"
+    },
+    {
+      "type": "direct",
+      "tag": "direct-fragment",
+      "tls_fragment": true,
+      "tls_fragment_fallback_delay": "500ms"
+    },
+    {
+      "type": "block",
+      "tag": "block-out"
+    }
+  ],
+  "route": {
+    "default_mark": 2097152,
+    "auto_detect_interface": true,
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "ip_is_private": true,
+        "outbound": "direct-out"
+      },
+      {
+        "rule_set": [
+          "slow-domains"
+        ],
+        "outbound": "direct-fragment"
+      },
+      {
+        "rule_set": [
+          "geosite-ru",
+          "geoip-ru",
+          "white-domains"
+        ],
+        "outbound": "direct-out"
+      },
+      {
+        "rule_set": [
+          "geosite-foreign",
+          "custom-domains"
+        ],
+        "outbound": "proxy-out"
+      }
+    ],
+    "rule_set": [
+      {
+        "tag": "geosite-ru",
+        "type": "local",
+        "format": "binary",
+        "path": "/sdcard/PUT_Profile/geosite-ru.srs"
+      },
+      {
+        "tag": "geoip-ru",
+        "type": "local",
+        "format": "binary",
+        "path": "/sdcard/PUT_Profile/geoip-ru.srs"
+      },
+      {
+        "tag": "geosite-foreign",
+        "type": "local",
+        "format": "binary",
+        "path": "/sdcard/PUT_Profile/geosite-foreign.srs"
+      },
+      {
+        "tag": "white-domains",
+        "type": "local",
+        "format": "source",
+        "path": "/sdcard/PUT_Profile/white-domains.json"
+      },
+      {
+        "tag": "slow-domains",
+        "type": "local",
+        "format": "source",
+        "path": "/sdcard/PUT_Profile/slow-domains.json"
+      },
+      {
+        "tag": "custom-domains",
+        "type": "local",
+        "format": "source",
+        "path": "/sdcard/PUT_Profile/custom-domains.json"
+      }
+    ],
+    "final": "direct-out"
+  }
+}

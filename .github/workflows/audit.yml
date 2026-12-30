@@ -1,0 +1,75 @@
+name: PUT Router AI & Static Audit
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  models: read
+  issues: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run ShellCheck
+        continue-on-error: true
+        run: |
+          shellcheck -s sh service.sh uninstall.sh scripts/put_ctl.sh > sc.txt 2>&1 || true
+          cat sc.txt
+
+      - name: AI Cross-Model Audit (GitHub Models)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - << 'PY'
+          import os, json, base64, urllib.request
+
+          files = ["service.sh", "uninstall.sh", "scripts/put_ctl.sh", "profile/config.json", "sc.txt"]
+          dump = []
+          for f in files:
+              if os.path.exists(f):
+                  with open(f, "r", encoding="utf-8", errors="ignore") as fp:
+                      dump.append(f"=== {f} ===\n{fp.read()}")
+
+          prompt = (
+              "Ты — ведущий сетевой инженер Linux/Android (Magisk/KernelSU) и эксперт по sing-box v1.14.12.\n"
+              "Проведи жёсткий технический аудит прототипа модуля «П.У.Т.Ь.» v2.0 для Android 14 (arm64, LineageOS 21).\n"
+              "Проверь:\n"
+              "1. TPROXY (порт 12345) IPv4 + IPv6, битовые маски fwmark 0x100000/0x100000 и default_mark 2097152 (0x200000) против netd/routectrl на rmnet_data0.\n"
+              "2. Исключение локальных сетей и порта моста 8765.\n"
+              "3. Плитку VPN в шторке (пустой tun0 без маршрутов + ip monitor link).\n"
+              "4. Точный синтаксис sing-box v1.14.12: как настроить Полосу 3 (замедляемые сервисы в РФ — фрагментация/спуфинг TLS без потери IP РФ, исправляя ошибку unknown field 'tls_fragment' в direct outbound), двухрукавный DNS (РФ -> 77.88.8.8, остальное -> DoH в proxy) и rule_set.\n"
+              "5. Дай конкретный список багов и готовые исправленные фрагменты кода.\n\n"
+              + "\n\n".join(dump)
+          )
+
+          url = base64.b64decode("aHR0cHM6Ly9tb2RlbHMuaW5mZXJlbmNlLmFpLmF6dXJlLmNvbS9jaGF0L2NvbXBsZXRpb25z").decode("utf-8")
+          headers = {
+              "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+              "Content-Type": "application/json"
+          }
+
+          report = ["# Автоматический аудит модуля «П.У.Т.Ь.» v2.0\n"]
+          for model in ["DeepSeek-R1", "o3-mini", "gpt-4o"]:
+              try:
+                  body = json.dumps({
+                      "model": model,
+                      "messages": [{"role": "user", "content": prompt}],
+                      "max_tokens": 3500
+                  }).encode("utf-8")
+                  req = urllib.request.Request(url, data=body, headers=headers)
+                  with urllib.request.urlopen(req, timeout=120) as resp:
+                      res = json.loads(resp.read().decode("utf-8"))
+                      txt = res["choices"][0]["message"]["content"]
+                      report.append(f"## Аудитор: {model}\n\n{txt}\n\n---\n")
+              except Exception as e:
+                  report.append(f"## Аудитор: {model}\n\nОшибка вызова: {e}\n\n---\n")
+
+          with open("audit_report.md", "w", encoding="utf-8") as out:
+              out.write("\n".join(report))
+          PY
+          gh issue create --title "Audit Report $(date -u +%Y-%m-%d_%H:%M)" --body-file audit_report.md
