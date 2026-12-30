@@ -20,7 +20,7 @@ jobs:
           SB_API=$(echo "aHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy9TYWdlcm5ldC9zaW5nLWJveC9yZWxlYXNlcy9sYXRlc3Q=" | base64 -d)
           REL_JSON=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" "$SB_API")
           AMD_URL=$(echo "$REL_JSON" | grep -oE '"browser_download_url": *"[^"]*linux-amd64\.tar\.gz"' | head -n1 | cut -d'"' -f4)
-          ARM_URL=$(echo "$REL_JSON" | grep -oE '"browser_download_url": *"[^"]*linux-arm64\.tar\.gz"' | head -n1 | cut -d'"' -f4)
+          ARM_URL=$(echo "$REL_JSON" | python3 -c "import sys,json; assets=json.load(sys.stdin)['assets']; urls=[a['browser_download_url'] for a in assets if ('android-arm64.tar.gz' in a['name'] or 'linux-arm64.tar.gz' in a['name']) and 'musl' not in a['name']]; print(sorted(urls)[0])")
 
           curl -sL "$AMD_URL" -o sb_amd.tar.gz && tar -xzf sb_amd.tar.gz --strip-components=1 --wildcards '*/sing-box'
           mkdir -p /tmp/PUT_Profile && cp profile/*.json /tmp/PUT_Profile/
@@ -68,7 +68,7 @@ jobs:
           mkdir -p pkg/system/bin pkg/profile
           cp -r META-INF customize.sh module.prop service.sh uninstall.sh scripts pkg/
           cp /tmp/PUT_Profile/geosite-ru.srs /tmp/PUT_Profile/geoip-ru.srs /tmp/PUT_Profile/geosite-foreign.srs profile/*.json pkg/profile/
-          curl -sL "$ARM_URL" -o sb_arm.tar.gz && tar -xzf sb_arm.tar.gz --strip-components=1 --wildcards '*/sing-box' -C pkg/system/bin/
+curl -fsSL "$ARM_URL" -o sb_arm.tar.gz && python3 -c "import tarfile; tf=tarfile.open('sb_arm.tar.gz'); m=next(x for x in tf.getmembers() if x.name.endswith('/sing-box') or x.name=='sing-box'); open('pkg/system/bin/sing-box','wb').write(tf.extractfile(m).read())"
           chmod 0755 pkg/system/bin/sing-box pkg/customize.sh pkg/service.sh pkg/uninstall.sh pkg/scripts/put_ctl.sh
           (cd pkg && zip -qr ../put_router.zip .)
 
