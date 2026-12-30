@@ -55,8 +55,12 @@ setup_iptables() {
         iptables -t mangle -A PUT_PREROUTING -d "$net" -j RETURN
         iptables -t mangle -A PUT_OUTPUT -d "$net" -j RETURN
     done
-    iptables -t mangle -A PUT_PREROUTING -p tcp --dport 8765 -j RETURN
-    iptables -t mangle -A PUT_OUTPUT -p tcp --sport 8765 -j RETURN
+    for p in 22 5555 8022 8765; do
+        iptables -t mangle -A PUT_PREROUTING -p tcp --dport "$p" -j RETURN
+        iptables -t mangle -A PUT_PREROUTING -p tcp --sport "$p" -j RETURN
+        iptables -t mangle -A PUT_OUTPUT -p tcp --dport "$p" -j RETURN
+        iptables -t mangle -A PUT_OUTPUT -p tcp --sport "$p" -j RETURN
+    done
 
     iptables -t mangle -A PUT_PREROUTING -p tcp -m socket -j PUT_DIVERT
     iptables -t mangle -A PUT_OUTPUT -m mark --mark 0x200000/0x200000 -j RETURN
