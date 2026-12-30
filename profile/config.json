@@ -153,6 +153,6 @@
       }
     ],
     "final": "direct-out",
-    "default_domain_resolver": "dns-ru"
+    "default_domain_resolver": "dns-direct"
   }
 }
