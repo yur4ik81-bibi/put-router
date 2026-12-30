@@ -25,12 +25,25 @@ jobs:
           curl -sL "$AMD_URL" -o sb_amd.tar.gz && tar -xzf sb_amd.tar.gz --strip-components=1 --wildcards '*/sing-box'
           mkdir -p /tmp/PUT_Profile && cp profile/*.json /tmp/PUT_Profile/
 
-          GS_RU=$(echo "aHR0cHM6Ly9naXRodWIuY29tL1NhZ2VyTmV0L3NpbmctZ2Vvc2l0ZS9yZWxlYXNlcy9sYXRlc3QvZG93bmxvYWQvZ2Vvc2l0ZS1ydS5zcnM=" | base64 -d)
-          GI_RU=$(echo "aHR0cHM6Ly9naXRodWIuY29tL1NhZ2VyTmV0L3NpbmctZ2VvaXAvcmVsZWFzZXMvbGF0ZXN0L2Rvd25sb2FkL2dlb2lwLXJ1LnNycw==" | base64 -d)
-          GS_NOT_RU=$(echo "aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL1NhZ2VyTmV0L3NpbmctZ2Vvc2l0ZS9ydWxlLXNldC9nZW9zaXRlLWdlb2xvY2F0aW9uLSElY24uc3Jz" | base64 -d)
+          GS_API=$(echo "aHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy9TYWdlcm5ldC9zaW5nLWdlb3NpdGUvcmVsZWFzZXMvbGF0ZXN0" | base64 -d)
+          GI_API=$(echo "aHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy9TYWdlcm5ldC9zaW5nLWdlb2lwL3JlbGVhc2VzL2xhdGVzdA==" | base64 -d)
+          GS_RU=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" "$GS_API" | grep -oE '"browser_download_url": *"[^"]*geosite-ru\.srs"' | head -n1 | cut -d'"' -f4)
+          GI_RU=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" "$GI_API" | grep -oE '"browser_download_url": *"[^"]*geoip-ru\.srs"' | head -n1 | cut -d'"' -f4)
 
-          curl -fsSL "$GS_RU" -o /tmp/PUT_Profile/geosite-ru.srs
-          curl -fsSL "$GI_RU" -o /tmp/PUT_Profile/geoip-ru.srs
+          if [ -n "$GS_RU" ]; then
+            curl -fsSL "$GS_RU" -o /tmp/PUT_Profile/geosite-ru.srs
+          else
+            cp profile/white-domains.json /tmp/ru_fallback.json
+            sed -i 's/"version": 3/"version": 2/' /tmp/ru_fallback.json
+            ./sing-box rule-set compile /tmp/ru_fallback.json -o /tmp/PUT_Profile/geosite-ru.srs
+          fi
+
+          if [ -n "$GI_RU" ]; then
+            curl -fsSL "$GI_RU" -o /tmp/PUT_Profile/geoip-ru.srs
+          else
+            echo '{"version":2,"rules":[{"ip_cidr":["77.88.8.8/32"]}]}' > /tmp/gi_fallback.json
+            ./sing-box rule-set compile /tmp/gi_fallback.json -o /tmp/PUT_Profile/geoip-ru.srs
+          fi
           echo '{"version":2,"rules":[{"domain_suffix":["openai.com","chatgpt.com","anthropic.com","claude.ai","instagram.com","facebook.com","x.com","twitter.com","discord.com"]}]}' > /tmp/foreign.json
           ./sing-box rule-set compile /tmp/foreign.json -o /tmp/PUT_Profile/geosite-foreign.srs
 
