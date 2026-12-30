@@ -56,6 +56,7 @@ setup_iptables() {
 
     iptables -t mangle -A PUT_PREROUTING -m addrtype --dst-type LOCAL -j RETURN
     for net in 0.0.0.0/8 10.0.0.0/8 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 240.0.0.0/4; do
+        iptables -t mangle -A PUT_PREROUTING -s "$net" -j RETURN
         iptables -t mangle -A PUT_PREROUTING -d "$net" -j RETURN
         iptables -t mangle -A PUT_OUTPUT -d "$net" -j RETURN
     done
